@@ -1,6 +1,6 @@
 # Changelog Laravel Metadialibrary extension
 
-## Unreleased
+## 6.6.0 - 2026-12-02
 
 ### Added
 
