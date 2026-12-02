@@ -32,6 +32,7 @@ Admin UI for it: the `Lte3::mediaFile()` / `Lte3::mediaImage()` fields of [fomva
 - [Admin UI (laravel-lte3)](#admin-ui-laravel-lte3)
 - [Saving from an API: temporary uploads](#saving-from-an-api-temporary-uploads)
   - [Strict mode](#strict-mode)
+  - [Private collections: moving to the collection disk](#private-collections-moving-to-the-collection-disk)
   - [Clearing temporary uploads](#clearing-temporary-uploads)
 - [Reading media](#reading-media)
 - [Conversions](#conversions)
@@ -309,6 +310,27 @@ With it:
 - `user_id` from the data is ignored
 
 Other ids are silently skipped.
+
+### Private collections: moving to the collection disk
+
+A temporary upload is stored on the default disk (`media-library.disk_name`) because at upload time it is not known where it will go. When a collection has its own disk, `mediaManageRefresh()` moves the attached upload there — original, conversions and responsive images — and keeps the media `id`, so ids already returned to the client stay valid:
+
+```php
+public function registerMediaCollections(): void
+{
+    $this->addMediaCollection('files')->useDisk('media-private');
+}
+```
+
+A collection without `useDisk()` leaves the file where it was uploaded. Files added directly (`addMedia()`, a form with files) go to the collection disk anyway.
+
+The same move is available for existing media, e.g. to move old files to a new private disk once:
+
+```php
+app(\Fomvasss\MediaLibraryExtension\MediaManager::class)->moveToDisk($media, 'media-private');
+```
+
+Spatie's `Media::move()` creates a new media with a new `id`; `moveToDisk()` copies the files, switches `disk` and `conversions_disk`, then deletes the old copies.
 
 ### Clearing temporary uploads
 

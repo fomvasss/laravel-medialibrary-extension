@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- `mediaManageRefresh()` moves an attached temporary upload to the disk of its collection (`addMediaCollection()->useDisk()`), keeping the media `id`. A collection without its own disk leaves the file where it was uploaded, as before
+- `MediaManager::moveToDisk($media, $disk, $conversionsDisk = null)` — moves the original, conversions and responsive images to other disks keeping the media `id` (Spatie's `Media::move()` creates a new media)
+
 ### Documentation
 
 - README rewritten: form formats (simple and expand) with HTML examples, row keys, validation rules, lte3 admin fields with screenshots, API flow with temporary uploads, reading helpers, conversions with `Fit` examples, file name generators, config reference. Ukrainian version — `README.uk.md`. Fixed the facade name in the example: `\MediaManager`, not `\MediaLibrary`

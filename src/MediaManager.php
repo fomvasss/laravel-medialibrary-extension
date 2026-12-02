@@ -8,8 +8,10 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
+use Spatie\MediaLibrary\Support\PathGenerator\PathGeneratorFactory;
 
 class MediaManager
 {
@@ -152,10 +154,63 @@ class MediaManager
                 $media->forgetCustomProperty(UploadMediaTemporaryFile::SESSION_PROPERTY);
                 $media->save();
 
+                if ($collection = $model->getMediaCollection($collectionName)) {
+                    if ($collection->diskName !== '') {
+                        $this->moveToDisk($media, $collection->diskName, $collection->conversionsDiskName ?: $collection->diskName);
+                    }
+                }
+
                 Artisan::call('media-library:regenerate', ['--ids' => $media->id, '--force' => true,]);
             }
             
             $this->setExpandParams($media, $attrs, $collectionName);
+        }
+
+        return $media;
+    }
+
+    /**
+     * Moves the media files (original, conversions, responsive images) to other disks keeping the media id:
+     * copies the files, switches `disk` / `conversions_disk`, then deletes the old copies.
+     * Spatie's Media::move() changes the id, so references to the media (API, logs) would break.
+     */
+    public function moveToDisk(Media $media, string $diskName, ?string $conversionsDiskName = null): Media
+    {
+        $conversionsDiskName ??= $diskName;
+
+        if ($media->disk === $diskName && $media->conversions_disk === $conversionsDiskName) {
+            return $media;
+        }
+
+        $pathGenerator = PathGeneratorFactory::create($media);
+        $directories = array_unique([
+            "{$media->disk}|{$diskName}|" . rtrim($pathGenerator->getPath($media), '/'),
+            "{$media->conversions_disk}|{$conversionsDiskName}|" . rtrim($pathGenerator->getPathForConversions($media), '/'),
+            "{$media->conversions_disk}|{$conversionsDiskName}|" . rtrim($pathGenerator->getPathForResponsiveImages($media), '/'),
+        ]);
+
+        $copied = [];
+        foreach ($directories as $directory) {
+            [$from, $to, $path] = explode('|', $directory, 3);
+            if ($from === $to) {
+                continue;
+            }
+            foreach (Storage::disk($from)->allFiles($path) as $file) {
+                if (isset($copied["{$from}|{$file}"])) {
+                    continue;
+                }
+                Storage::disk($to)->writeStream($file, Storage::disk($from)->readStream($file));
+                $copied["{$from}|{$file}"] = true;
+            }
+        }
+
+        $media->forceFill(['disk' => $diskName, 'conversions_disk' => $conversionsDiskName])->save();
+
+        foreach ($directories as $directory) {
+            [$from, $to, $path] = explode('|', $directory, 3);
+            if ($from !== $to) {
+                Storage::disk($from)->deleteDirectory($path);
+            }
         }
 
         return $media;
